@@ -4,7 +4,7 @@
 
 Afterimage is a private movie journal for the films—and the moments around them—that stay with you.
 
-Search TMDB, record a simple **Didn't like / Liked / Loved** reaction, leave a note, and optionally remember the people, place, platform, mood, tags, and whether it was a rewatch. The stored timestamps and movie snapshots power searchable memories and stats without rewriting the past when provider metadata changes.
+Search TMDB, record a simple **Didn't like / Liked / Loved** reaction, leave a note, and optionally remember the people, place, platform, mood, tags, and whether it was a rewatch. Keep the films you see or get recommended on a watchlist, and let **Pick for me** choose one when you can't decide. The stored timestamps and movie snapshots power searchable memories and stats without rewriting the past when provider metadata changes.
 
 ## Stack
 
@@ -59,7 +59,7 @@ Create a TMDB API application from [TMDB account settings](https://www.themovied
 TMDB_API_TOKEN=your_read_access_token
 ```
 
-The token stays server-side. Search uses TMDB's `/search/movie`; saving a memory refetches canonical movie details, credits, and external IDs before writing the database snapshot.
+The token stays server-side. Search uses TMDB's `/search/movie`; saving a memory or a watchlist film refetches canonical movie details, credits, and external IDs before writing the database snapshot.
 
 TMDB's developer API is for attributed, non-commercial use. Commercial products need a separate agreement. The required TMDB logo and notice are included in the site footer.
 
@@ -71,6 +71,8 @@ Each viewing is its own `journal_entries` row—even when the same film is watch
 - local watched date, IANA timezone, UTC offset, and automatic created/updated timestamps
 - setting, location, venue, platform, companions, mood, tags, and rewatch status
 - an immutable movie snapshot captured when the memory is logged
+
+Films to see later are `watchlist_items` rows, one per user and film. Logging a film in the journal takes it off the watchlist in the same transaction.
 
 Movies are normalized separately with TMDB and IMDb IDs, release date, runtime, genres, directors, cast, countries, poster/backdrop paths, and provider fetch time. Journal search covers titles, notes, genres, people, places, moods, and tags, with trigram indexes on the most common text fields; dates, reactions, runtime, genres, and rewatch flags support stats and a future yearly rewind.
 
@@ -95,6 +97,9 @@ pnpm check        # all local quality checks
 - `GET /api/entries?q=&reaction=&limit=&offset=`
 - `POST /api/entries`
 - `DELETE /api/entries/:id`
+- `GET /api/watchlist`
+- `POST /api/watchlist` with `{ "tmdbId": 550 }`
+- `DELETE /api/watchlist/:tmdbId`
 - `GET /api/stats`
 
 All routes require a signed-in Clerk user.

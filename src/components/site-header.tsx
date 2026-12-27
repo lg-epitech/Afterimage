@@ -21,6 +21,7 @@ export function SiteHeader() {
       >
         <div className="topbar__end">
           <nav className="topbar__nav" aria-label="Sections">
+            <a href="#watchlist">Watchlist</a>
             <a href="#journal">Journal</a>
             <a href="#stats">Stats</a>
           </nav>

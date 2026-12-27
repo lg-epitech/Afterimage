@@ -3,24 +3,23 @@
 import {
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Heart,
   LoaderCircle,
   Search,
-  Star,
   ThumbsDown,
   ThumbsUp,
   X,
 } from "lucide-react";
-import Image from "next/image";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import type { KeyboardEvent, Ref } from "react";
 import { clsx } from "clsx";
-import { genreNames, tmdbMovieUrl } from "@/lib/movie-types";
-import type { MovieSearchResult } from "@/lib/movie-types";
+import { filmFromSearch, tmdbMovieUrl } from "@/lib/movie-types";
+import type { Film, MovieSearchResult } from "@/lib/movie-types";
 import type { MemoryEntry, Reaction } from "@/lib/types";
-import { backdropUrl, MoviePoster, posterUrl } from "@/components/movie-poster";
+import { FilmCard, FilmHero, FilmMeta } from "@/components/film";
+import { MoviePoster } from "@/components/movie-poster";
+import { Rail } from "@/components/rail";
+import { WatchlistButton } from "@/components/watchlist-button";
 
 const reactionOptions: Array<{
   value: Reaction;
@@ -70,97 +69,6 @@ function parseList(
   return { items, error: null };
 }
 
-function Rating({ value }: { value: number | null }) {
-  if (value === null) return null;
-  return (
-    <span className="rating" aria-label={`Rated ${value.toFixed(1)} out of 10 on TMDB`}>
-      <Star size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />
-      {value.toFixed(1)}
-    </span>
-  );
-}
-
-function FilmMeta({ movie }: { movie: MovieSearchResult }) {
-  const year = movie.releaseDate?.slice(0, 4);
-  const genres = genreNames(movie.genreIds, 2);
-  return (
-    <p className="film-meta">
-      {year && <span>{year}</span>}
-      {genres.map((genre) => (
-        <span key={genre}>{genre}</span>
-      ))}
-      <Rating value={movie.voteAverage} />
-    </p>
-  );
-}
-
-function TopResult({
-  movie,
-  id,
-  active,
-  onHover,
-  onChoose,
-}: {
-  movie: MovieSearchResult;
-  id: string;
-  active: boolean;
-  onHover: () => void;
-  onChoose: () => void;
-}) {
-  const backdrop = backdropUrl(movie.backdropPath);
-  const poster = posterUrl(movie.posterPath, "w500");
-  const art = backdrop ?? poster;
-
-  return (
-    <article
-      id={id}
-      className={clsx("hero", active && "hero--active")}
-      role="option"
-      aria-selected={active}
-      onMouseEnter={onHover}
-    >
-      <div className={clsx("hero__art", !backdrop && poster && "hero__art--poster")}>
-        {art ? (
-          <Image
-            src={art}
-            alt=""
-            fill
-            sizes="(max-width: 720px) 100vw, 560px"
-            preload
-          />
-        ) : (
-          <span className="hero__initial" aria-hidden="true">
-            {movie.title.slice(0, 1)}
-          </span>
-        )}
-      </div>
-      <div className="hero__body">
-        <h3 className="hero__title">{movie.title}</h3>
-        {movie.originalTitle !== movie.title && (
-          <p className="hero__original">{movie.originalTitle}</p>
-        )}
-        <FilmMeta movie={movie} />
-        <p className="hero__overview">
-          {movie.overview || "TMDB has no synopsis for this film yet."}
-        </p>
-        <div className="hero__actions">
-          <button className="btn btn--primary" type="button" onClick={onChoose}>
-            Add to journal
-          </button>
-          <a
-            className="btn btn--ghost"
-            href={tmdbMovieUrl(movie.tmdbId)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open on TMDB
-          </a>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 function ResultsSkeleton() {
   return (
     <div className="results__skeleton" aria-hidden="true">
@@ -176,20 +84,32 @@ function ResultsSkeleton() {
   );
 }
 
+export interface QuickAddHandle {
+  /** Opens the journal form for a film chosen outside the search. */
+  compose: (film: Film) => void;
+}
+
 export function QuickAdd({
+  ref,
   onCreated,
   onActiveChange,
+  listedIds,
+  onAddToWatchlist,
+  onRemoveFromWatchlist,
 }: {
+  ref?: Ref<QuickAddHandle>;
   onCreated: (entry: MemoryEntry) => void;
   onActiveChange?: (active: boolean) => void;
+  listedIds: ReadonlySet<number>;
+  onAddToWatchlist: (tmdbId: number) => Promise<void>;
+  onRemoveFromWatchlist: (tmdbId: number) => Promise<void>;
 }) {
   const listboxId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const railRef = useRef<HTMLDivElement>(null);
   const latestQueryRef = useRef("");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<MovieSearchResult[]>([]);
-  const [selected, setSelected] = useState<MovieSearchResult | null>(null);
+  const [results, setResults] = useState<Film[]>([]);
+  const [selected, setSelected] = useState<Film | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -208,7 +128,7 @@ export function QuickAdd({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedTitle, setSavedTitle] = useState<string | null>(null);
-  const [railEdges, setRailEdges] = useState({ start: true, end: true });
+  const [watchlistError, setWatchlistError] = useState<string | null>(null);
 
   const trimmedQuery = query.trim();
   const showResults = !selected && trimmedQuery.length >= 2;
@@ -217,21 +137,6 @@ export function QuickAdd({
   useEffect(() => {
     onActiveChange?.(active);
   }, [active, onActiveChange]);
-
-  const measureRail = useCallback(() => {
-    const rail = railRef.current;
-    if (!rail) return;
-    setRailEdges({
-      start: rail.scrollLeft <= 12,
-      end: rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 12,
-    });
-  }, []);
-
-  useEffect(() => {
-    measureRail();
-    window.addEventListener("resize", measureRail);
-    return () => window.removeEventListener("resize", measureRail);
-  }, [measureRail, results]);
 
   useEffect(() => {
     if (selected || trimmedQuery.length < 2) return;
@@ -257,7 +162,7 @@ export function QuickAdd({
 
         if (controller.signal.aborted || latestQueryRef.current !== trimmedQuery) return;
 
-        setResults(body.results ?? []);
+        setResults((body.results ?? []).map(filmFromSearch));
         setActiveIndex(0);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -303,16 +208,31 @@ export function QuickAdd({
     setSearchError(null);
     setSearching(trimmed.length >= 2);
     setSavedTitle(null);
+    setWatchlistError(null);
   }
 
-  function chooseMovie(movie: MovieSearchResult) {
+  function chooseFilm(film: Film) {
     latestQueryRef.current = "";
-    setSelected(movie);
-    setQuery(movie.title);
+    setSelected(film);
+    setQuery(film.title);
     setResults([]);
     setSearchError(null);
     setSaveError(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  useImperativeHandle(ref, () => ({ compose: chooseFilm }));
+
+  async function toggleWatchlist(film: Film) {
+    setWatchlistError(null);
+    try {
+      if (listedIds.has(film.tmdbId)) await onRemoveFromWatchlist(film.tmdbId);
+      else await onAddToWatchlist(film.tmdbId);
+    } catch (error) {
+      setWatchlistError(
+        error instanceof Error ? error.message : "Your watchlist could not be updated.",
+      );
+    }
   }
 
   function handleSearchKeys(event: KeyboardEvent<HTMLInputElement>) {
@@ -334,7 +254,7 @@ export function QuickAdd({
       setActiveIndex((index) => (index - 1 + results.length) % results.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      chooseMovie(results[activeIndex]);
+      chooseFilm(results[activeIndex]);
     }
   }
 
@@ -346,15 +266,10 @@ export function QuickAdd({
     setActiveIndex(0);
     setSearchError(null);
     setSearching(false);
+    setWatchlistError(null);
     clearEntryFields();
     if (!preserveSavedTitle) setSavedTitle(null);
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
-  }
-
-  function scrollRail(direction: -1 | 1) {
-    const rail = railRef.current;
-    if (!rail) return;
-    rail.scrollBy({ left: direction * Math.max(rail.clientWidth - 120, 200), behavior: "smooth" });
   }
 
   async function saveMemory() {
@@ -421,12 +336,12 @@ export function QuickAdd({
 
   const topResult = results[0];
   const moreResults = results.slice(1);
-  const optionId = (movie: MovieSearchResult) => `${listboxId}-${movie.tmdbId}`;
+  const optionId = (film: Film) => `${listboxId}-${film.tmdbId}`;
 
   return (
     <section className="add" aria-labelledby="add-title">
       <h1 id="add-title" className="sr-only">
-        Add a film to your journal
+        Add a film to your journal or watchlist
       </h1>
 
       <div className={clsx("searchbar", active && "searchbar--active")}>
@@ -437,8 +352,8 @@ export function QuickAdd({
           value={query}
           onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={handleSearchKeys}
-          placeholder="Search a film you watched"
-          aria-label="Search a film you watched"
+          placeholder="Search a film"
+          aria-label="Search a film"
           role="combobox"
           aria-expanded={showResults}
           aria-controls={showResults ? listboxId : undefined}
@@ -472,78 +387,81 @@ export function QuickAdd({
           aria-label="Search results"
           aria-busy={searching}
         >
+          {watchlistError && (
+            <div className="notice notice--error" role="alert">
+              {watchlistError}
+            </div>
+          )}
+
           {searching && !results.length && !searchError ? (
             <ResultsSkeleton />
           ) : topResult ? (
             <>
               <h2 className="results__label">Top result</h2>
-              <TopResult
-                movie={topResult}
-                id={optionId(topResult)}
+              <FilmHero
+                film={topResult}
                 active={activeIndex === 0}
-                onHover={() => setActiveIndex(0)}
-                onChoose={() => chooseMovie(topResult)}
-              />
+                id={optionId(topResult)}
+                role="option"
+                aria-selected={activeIndex === 0}
+                onMouseEnter={() => setActiveIndex(0)}
+              >
+                <div className="hero__actions">
+                  <button
+                    className="btn btn--primary"
+                    type="button"
+                    onClick={() => chooseFilm(topResult)}
+                  >
+                    Add to journal
+                  </button>
+                  <WatchlistButton
+                    key={topResult.tmdbId}
+                    title={topResult.title}
+                    listed={listedIds.has(topResult.tmdbId)}
+                    onToggle={() => toggleWatchlist(topResult)}
+                  />
+                  <a
+                    className="btn btn--ghost"
+                    href={tmdbMovieUrl(topResult.tmdbId)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open on TMDB
+                  </a>
+                </div>
+              </FilmHero>
 
               {moreResults.length > 0 && (
                 <>
                   <h2 className="results__label">More results</h2>
-                  <div className="rail">
-                    <div className="rail__track" ref={railRef} onScroll={measureRail}>
-                      {moreResults.map((movie, offset) => {
-                        const index = offset + 1;
-                        return (
-                          <button
-                            key={movie.tmdbId}
-                            id={optionId(movie)}
-                            className={clsx("card", index === activeIndex && "card--active")}
-                            type="button"
-                            role="option"
-                            aria-selected={index === activeIndex}
-                            tabIndex={-1}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onMouseEnter={() => setActiveIndex(index)}
-                            onClick={() => chooseMovie(movie)}
-                          >
-                            <MoviePoster
-                              path={movie.posterPath}
-                              title={movie.title}
-                              className="card__poster"
-                              size="w342"
-                              sizes="(max-width: 520px) 132px, 168px"
+                  <Rail>
+                    {moreResults.map((film, offset) => {
+                      const index = offset + 1;
+                      return (
+                        <FilmCard
+                          key={film.tmdbId}
+                          film={film}
+                          active={index === activeIndex}
+                          id={optionId(film)}
+                          role="option"
+                          aria-selected={index === activeIndex}
+                          tabIndex={-1}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onMouseEnter={() => setActiveIndex(index)}
+                          onClick={() => chooseFilm(film)}
+                          action={
+                            <WatchlistButton
+                              compact
+                              title={film.title}
+                              listed={listedIds.has(film.tmdbId)}
+                              onToggle={() => toggleWatchlist(film)}
+                              tabIndex={index === activeIndex ? 0 : -1}
                             />
-                            {movie.voteAverage !== null && (
-                              <span className="card__rating">
-                                <Rating value={movie.voteAverage} />
-                              </span>
-                            )}
-                            <span className="card__text">
-                              <strong>{movie.title}</strong>
-                              <small>{movie.releaseDate?.slice(0, 4) || "Year unknown"}</small>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <button
-                      className="rail__arrow rail__arrow--prev"
-                      type="button"
-                      aria-label="Scroll results left"
-                      hidden={railEdges.start}
-                      onClick={() => scrollRail(-1)}
-                    >
-                      <ChevronLeft size={20} aria-hidden="true" />
-                    </button>
-                    <button
-                      className="rail__arrow rail__arrow--next"
-                      type="button"
-                      aria-label="Scroll results right"
-                      hidden={railEdges.end}
-                      onClick={() => scrollRail(1)}
-                    >
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
-                  </div>
+                          }
+                        />
+                      );
+                    })}
+                  </Rail>
                 </>
               )}
             </>
@@ -585,7 +503,7 @@ export function QuickAdd({
               {selected.originalTitle !== selected.title && (
                 <p className="compose__original">{selected.originalTitle}</p>
               )}
-              <FilmMeta movie={selected} />
+              <FilmMeta film={selected} />
               <p className="compose__overview">
                 {selected.overview || "TMDB has no synopsis for this film yet."}
               </p>

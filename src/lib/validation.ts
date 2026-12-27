@@ -3,6 +3,7 @@ import { z } from "zod";
 import { REACTIONS } from "@/lib/types";
 
 const MAX_NOTES_LENGTH = 20_000;
+const MAX_TMDB_ID = 2_147_483_647;
 
 function nullableText(maxLength: number) {
   return z
@@ -102,6 +103,17 @@ export const entriesQuerySchema = z.object({
 });
 
 export const entryIdSchema = z.uuid();
+
+export const addToWatchlistSchema = z
+  .object({ tmdbId: z.number().int().positive().max(MAX_TMDB_ID) })
+  .strict();
+
+/** A TMDB ID taken from a URL segment. */
+export const tmdbIdParamSchema = z
+  .string()
+  .regex(/^\d+$/u)
+  .transform(Number)
+  .pipe(z.number().int().positive().max(MAX_TMDB_ID));
 
 export type CreateEntryInput = z.infer<typeof createEntrySchema>;
 export type EntriesQuery = z.infer<typeof entriesQuerySchema>;

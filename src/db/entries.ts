@@ -1,10 +1,12 @@
 import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/db";
+import { upsertMovie } from "@/db/movies";
 import {
   journalEntries,
   movies,
   profiles,
+  watchlistItems,
   type JournalEntry,
   type Movie,
 } from "@/db/schema";
@@ -86,11 +88,6 @@ export async function createMemoryEntry(
 ): Promise<MemoryEntry> {
   const db = getDb();
   const now = new Date();
-  const providerFetchedAt = new Date(details.providerFetchedAt);
-
-  if (Number.isNaN(providerFetchedAt.getTime())) {
-    throw new Error("Movie provider returned an invalid fetch timestamp");
-  }
 
   return db.transaction(async (tx) => {
     await tx
@@ -107,48 +104,7 @@ export async function createMemoryEntry(
         },
       });
 
-    const [movie] = await tx
-      .insert(movies)
-      .values({
-        tmdbId: details.tmdbId,
-        imdbId: details.imdbId,
-        title: details.title,
-        originalTitle: details.originalTitle,
-        overview: details.overview,
-        releaseDate: details.releaseDate,
-        runtimeMinutes: details.runtime,
-        posterPath: details.posterPath,
-        backdropPath: details.backdropPath,
-        originalLanguage: details.originalLanguage,
-        genres: details.genres,
-        directors: details.directors,
-        cast: details.cast,
-        countries: details.countries,
-        providerFetchedAt,
-      })
-      .onConflictDoUpdate({
-        target: movies.tmdbId,
-        set: {
-          imdbId: details.imdbId,
-          title: details.title,
-          originalTitle: details.originalTitle,
-          overview: details.overview,
-          releaseDate: details.releaseDate,
-          runtimeMinutes: details.runtime,
-          posterPath: details.posterPath,
-          backdropPath: details.backdropPath,
-          originalLanguage: details.originalLanguage,
-          genres: details.genres,
-          directors: details.directors,
-          cast: details.cast,
-          countries: details.countries,
-          providerFetchedAt,
-          updatedAt: now,
-        },
-      })
-      .returning();
-
-    if (!movie) throw new Error("Movie upsert did not return a row");
+    const movie = await upsertMovie(tx, details);
 
     const [entry] = await tx
       .insert(journalEntries)
@@ -173,6 +129,16 @@ export async function createMemoryEntry(
       .returning();
 
     if (!entry) throw new Error("Entry insert did not return a row");
+
+    // Seeing a film is what takes it off the watchlist.
+    await tx
+      .delete(watchlistItems)
+      .where(
+        and(
+          eq(watchlistItems.userId, userId),
+          eq(watchlistItems.movieId, movie.id),
+        ),
+      );
 
     return toMemoryEntry(entry, movie);
   });

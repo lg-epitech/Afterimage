@@ -71,6 +71,19 @@ export interface CreateEntryResponse {
   entry: MemoryEntry;
 }
 
+export interface WatchlistItem {
+  addedAt: string;
+  movie: MemoryMovie;
+}
+
+export interface WatchlistResponse {
+  items: WatchlistItem[];
+}
+
+export interface AddToWatchlistResponse {
+  item: WatchlistItem;
+}
+
 export interface StatsSummary {
   total: number;
   loved: number;
