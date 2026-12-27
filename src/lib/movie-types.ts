@@ -38,6 +38,20 @@ export type MovieDetails = {
   providerFetchedAt: string;
 };
 
+/** What the interface needs to show a film, wherever its data came from. */
+export type Film = {
+  tmdbId: number;
+  title: string;
+  originalTitle: string;
+  overview: string;
+  releaseDate: string | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  genres: string[];
+  runtimeMinutes?: number | null;
+  voteAverage?: number | null;
+};
+
 export type TmdbImageSize =
   | "w185"
   | "w342"
@@ -89,6 +103,20 @@ export function genreNames(genreIds: number[], limit = 3): string[] {
     if (names.length >= limit) break;
   }
   return names;
+}
+
+export function filmFromSearch(movie: MovieSearchResult): Film {
+  return {
+    tmdbId: movie.tmdbId,
+    title: movie.title,
+    originalTitle: movie.originalTitle,
+    overview: movie.overview,
+    releaseDate: movie.releaseDate,
+    posterPath: movie.posterPath,
+    backdropPath: movie.backdropPath,
+    genres: genreNames(movie.genreIds),
+    voteAverage: movie.voteAverage,
+  };
 }
 
 export function tmdbMovieUrl(tmdbId: number) {

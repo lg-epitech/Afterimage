@@ -217,6 +217,10 @@ a {
   background: var(--surface-3);
 }
 
+.btn--on svg {
+  color: var(--accent);
+}
+
 .btn--large {
   height: 52px;
   padding: 0 28px;
@@ -502,13 +506,24 @@ a {
 .card {
   position: relative;
   flex: 0 0 168px;
-  padding: 0;
   overflow: hidden;
   border-radius: 14px;
   background: var(--surface);
   scroll-snap-align: start;
-  text-align: left;
   transition: transform 180ms ease;
+}
+
+.card__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-radius: inherit;
+  background: none;
+  text-align: left;
+}
+
+.card__open:focus-visible {
+  outline-offset: -2px;
 }
 
 .card__poster {
@@ -552,6 +567,29 @@ a {
 .card__rating .rating {
   background: rgba(10, 10, 12, 0.62);
   backdrop-filter: blur(8px);
+}
+
+.card__mark {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(10, 10, 12, 0.62);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  transition: background 150ms ease;
+}
+
+.card__mark:hover {
+  background: rgba(10, 10, 12, 0.86);
+}
+
+.card__mark--on {
+  color: var(--accent);
 }
 
 .card--active,
@@ -1020,11 +1058,13 @@ a {
 
 /* Sections */
 
+.watchlist,
 .journal,
 .stats {
   scroll-margin-top: 24px;
 }
 
+.watchlist,
 .journal {
   margin-top: 64px;
 }
@@ -1055,6 +1095,61 @@ a {
   margin: 0;
   color: var(--text-3);
   font-size: 14px;
+}
+
+.section-head--action {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.section-head--action .section-head__aside {
+  white-space: nowrap;
+}
+
+.section-head--action .btn {
+  margin-left: auto;
+}
+
+/* Watchlist */
+
+.watchlist .rail,
+.watchlist .skeleton-row,
+.watchlist__shown {
+  margin-top: 20px;
+}
+
+.watchlist__shown {
+  position: relative;
+}
+
+.watchlist__shown .hero__body {
+  padding-right: 68px;
+}
+
+.watchlist__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  transition: background 150ms ease;
+}
+
+.watchlist__close:hover {
+  background: #3d3d44;
+}
+
+.watchlist__remove {
+  display: flex;
+  margin-top: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 /* Journal */
@@ -1498,7 +1593,8 @@ a {
     min-height: 0;
   }
 
-  .hero__body {
+  .hero__body,
+  .watchlist__shown .hero__body {
     padding: 26px 28px 30px;
   }
 
@@ -1608,6 +1704,7 @@ a {
     width: 100%;
   }
 
+  .watchlist,
   .journal {
     margin-top: 52px;
   }
@@ -1618,6 +1715,15 @@ a {
 
   .section-head h2 {
     font-size: 28px;
+  }
+
+  .section-head--action {
+    gap: 10px;
+  }
+
+  .section-head--action .btn {
+    height: 40px;
+    padding: 0 14px;
   }
 
   .entry {
@@ -1672,6 +1778,12 @@ a {
     align-items: flex-start;
     flex-direction: column;
     gap: 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  .section-head--action .section-head__aside {
+    display: none;
   }
 }
 

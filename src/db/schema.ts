@@ -8,6 +8,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -181,6 +182,30 @@ export const journalEntries = pgTable(
   ],
 );
 
+/** Films a user wants to see. A film leaves the list once it is journaled. */
+export const watchlistItems = pgTable(
+  "watchlist_items",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => profiles.clerkUserId, { onDelete: "cascade" }),
+    movieId: uuid("movie_id")
+      .notNull()
+      .references(() => movies.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.movieId] }),
+    index("watchlist_items_user_created_idx").on(
+      table.userId,
+      table.createdAt.desc(),
+    ),
+  ],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type Movie = typeof movies.$inferSelect;
 export type JournalEntry = typeof journalEntries.$inferSelect;
+export type WatchlistRow = typeof watchlistItems.$inferSelect;

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createEntrySchema, entriesQuerySchema } from "./validation";
+import {
+  addToWatchlistSchema,
+  createEntrySchema,
+  entriesQuerySchema,
+  tmdbIdParamSchema,
+} from "./validation";
 
 const validEntry = {
   tmdbId: 550,
@@ -61,5 +66,20 @@ describe("entry validation", () => {
       offset: 50,
     });
     expect(entriesQuerySchema.safeParse({ limit: "101" }).success).toBe(false);
+  });
+});
+
+describe("watchlist validation", () => {
+  it("accepts only TMDB IDs the database can store", () => {
+    expect(addToWatchlistSchema.parse({ tmdbId: 550 })).toEqual({ tmdbId: 550 });
+    expect(addToWatchlistSchema.safeParse({ tmdbId: 0 }).success).toBe(false);
+    expect(addToWatchlistSchema.safeParse({ tmdbId: 2_147_483_648 }).success).toBe(false);
+  });
+
+  it("reads a TMDB ID from a URL segment", () => {
+    expect(tmdbIdParamSchema.parse("550")).toBe(550);
+    for (const segment of ["", "0", "-5", "5.5", "1e3", "abc", "2147483648"]) {
+      expect(tmdbIdParamSchema.safeParse(segment).success).toBe(false);
+    }
   });
 });

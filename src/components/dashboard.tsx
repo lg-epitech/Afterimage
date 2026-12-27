@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { EntriesResponse, MemoryEntry, StatsSummary } from "@/lib/types";
 import { MemoryJournal } from "@/components/memory-journal";
-import { QuickAdd } from "@/components/quick-add";
+import { QuickAdd, type QuickAddHandle } from "@/components/quick-add";
 import { StatsRecap } from "@/components/stats-recap";
+import { useWatchlist } from "@/components/use-watchlist";
+import { Watchlist } from "@/components/watchlist";
 
 const JOURNAL_PAGE_SIZE = 24;
 
@@ -25,6 +27,8 @@ async function fetchStats() {
 }
 
 export function Dashboard() {
+  const quickAddRef = useRef<QuickAddHandle>(null);
+  const watchlist = useWatchlist();
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [stats, setStats] = useState<StatsSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,6 +115,7 @@ export function Dashboard() {
 
   function handleCreated(entry: MemoryEntry) {
     setEntries((current) => sortJournalEntries([entry, ...current]));
+    watchlist.forget(entry.movie.tmdbId);
     void loadStats();
   }
 
@@ -168,8 +173,23 @@ export function Dashboard() {
 
   return (
     <div className="dashboard">
-      <QuickAdd onCreated={handleCreated} onActiveChange={setComposing} />
+      <QuickAdd
+        ref={quickAddRef}
+        onCreated={handleCreated}
+        onActiveChange={setComposing}
+        listedIds={watchlist.listedIds}
+        onAddToWatchlist={watchlist.add}
+        onRemoveFromWatchlist={watchlist.remove}
+      />
       <div className="dashboard__sections" hidden={composing}>
+        <Watchlist
+          items={watchlist.items}
+          loading={watchlist.loading}
+          error={watchlist.error}
+          onRetry={watchlist.retry}
+          onRemove={watchlist.remove}
+          onJournal={(film) => quickAddRef.current?.compose(film)}
+        />
         <MemoryJournal
           entries={entries}
           loading={loading}
